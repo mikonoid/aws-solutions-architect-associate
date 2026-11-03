@@ -136,6 +136,11 @@ Regardless of your NACL rules, AWS never filters these (they always pass):
 - **Transit Gateway (TGW)** — a hub connecting many VPCs and on-prem (**hub-and-spoke**).
   - Transitive, scales to thousands of VPCs, supports multicast, cross-region (peering).
   - The right choice when many VPCs need "any-to-any" connectivity.
+  - **Attachments**: VPCs, Site-to-Site VPN, Direct Connect Gateway, TGW peering (inter-region), TGW Connect (SD-WAN appliances).
+  - **TGW route tables** segment traffic (e.g. prod VPCs can't reach dev, all can reach shared services).
+  - **ECMP over multiple VPN tunnels** raises hybrid bandwidth beyond the ~1.25 Gbps of one tunnel.
+  - Share a TGW across accounts with **AWS RAM**. Attached VPCs must not have overlapping CIDRs.
+  - Billed per attachment-hour and per GB processed (peering is free per hour, but data costs).
 - **Site-to-Site VPN** — an IPsec tunnel over the internet to on-prem. Fast, cheap, but
   depends on the internet (variable latency).
   - Components: **Virtual Private Gateway (VGW)** on the AWS side + **Customer Gateway (CGW)** on-prem.
@@ -179,6 +184,19 @@ Let you reach AWS services **without going to the internet** (no IGW/NAT).
 
 > Note: "Private access to S3 without NAT/internet, cheaply" → **Gateway Endpoint**.
 
+### PrivateLink for your own services
+
+- **Provider** puts the service behind an **NLB** (or GWLB) and creates a **VPC endpoint service**.
+- **Consumers** (other VPCs/accounts) create an **interface endpoint** to it. Optional manual acceptance and allowlisted principals.
+- Traffic is **one-way** (consumer → provider), stays on the AWS network, no route table changes.
+- Works with **overlapping CIDRs** and scales to thousands of consumers — unlike peering or TGW, which expose the whole network.
+
+| Need | Choose |
+|---|---|
+| Expose one service to many VPCs/accounts (SaaS), overlapping CIDRs | PrivateLink |
+| Full network connectivity between two VPCs | VPC Peering |
+| Full network connectivity across many VPCs + on-prem | Transit Gateway |
+
 ---
 
 ## 6. DNS and Route 53 (networking part)
@@ -203,7 +221,11 @@ Let you reach AWS services **without going to the internet** (no IGW/NAT).
   - **Geolocation** — route by user's location (compliance, localized content).
   - **Geoproximity** — route by geographic distance with a bias to shift traffic.
   - **Multivalue answer** — return multiple healthy IPs (simple client-side load spreading, not a substitute for an ELB).
-- **Health checks** drive Failover/Multivalue and can monitor endpoints, other health checks, or CloudWatch alarms.
+  - **IP-based** — route by the client's source IP CIDR (e.g. route a known ISP to a specific endpoint).
+- **Health checks** drive Failover/Multivalue and can monitor endpoints, other health checks (**calculated**), or **CloudWatch alarms**.
+  - Health checkers live on the internet: for a **private** resource, use a CloudWatch alarm-based health check.
+- Route 53 is also a **domain registrar**, supports **DNSSEC**, and has a **100% availability SLA**.
+- **Route 53 Resolver DNS Firewall** blocks DNS queries to malicious/unwanted domains from VPCs.
 
 > Note: TTL affects how fast DNS changes propagate. Alias records to AWS resources ignore manual TTL (managed by AWS).
 
@@ -224,7 +246,63 @@ Let you reach AWS services **without going to the internet** (no IGW/NAT).
 
 ---
 
-## 8. Quick recap (TL;DR)
+## 8. Elastic Load Balancing
+
+| | ALB | NLB | GWLB |
+|---|---|---|---|
+| OSI layer | **7** (HTTP/HTTPS, gRPC, WebSocket) | **4** (TCP, UDP, TLS) | **3** (IP packets, GENEVE 6081) |
+| Routing | path, host, header, query string, method, source IP | port/protocol | to a fleet of virtual appliances |
+| Static IP | **no** (DNS name only) | **yes**, one per AZ, can use **Elastic IPs** | — |
+| Performance | high | **millions of req/s, ultra-low latency** | — |
+| Client source IP | `X-Forwarded-For` header | **preserved** | preserved |
+| Targets | instances, IPs, **Lambda**, containers (dynamic ports) | instances, IPs, **ALB** | appliance instances/IPs |
+| Use | web apps, microservices, path-based routing | gaming, IoT, non-HTTP, static IP, PrivateLink | inline firewalls, IDS/IPS, DPI |
+
+- **Classic Load Balancer** is legacy — never the right answer for new designs.
+- **Listeners + rules + target groups**. Health checks per target group; unhealthy targets get no traffic.
+- **TLS termination** with ACM certs; **SNI** lets one ALB/NLB serve multiple certificates/domains.
+- **Cross-zone load balancing**: ALB **on** by default (no charge); NLB/GWLB **off** by default (inter-AZ data charges if enabled).
+- **Sticky sessions**: ALB uses cookies; NLB sticks by source IP.
+- **Deregistration delay** (connection draining) lets in-flight requests finish before a target is removed.
+- ALB extras: **WAF** integration, built-in **authentication** (Cognito/OIDC), redirects (HTTP→HTTPS), fixed responses.
+- Internet-facing ELBs live in **public subnets**; targets can stay in **private subnets**.
+- Pair with an **Auto Scaling group** across multiple AZs for HA.
+
+> Gotcha: "Need a static IP / allowlist for clients" → **NLB** (Elastic IPs) or **Global Accelerator** in front of an ALB.
+> Gotcha: "Route `/api` and `/images` to different services" → **ALB** path-based routing.
+> Gotcha: "Insert third-party firewalls transparently into traffic" → **GWLB**.
+
+---
+
+## 9. CloudFront and Global Accelerator
+
+### CloudFront (CDN)
+
+- Caches content at **edge locations** worldwide → lower latency, less load on origins.
+- **Origins**: S3 bucket, ALB, EC2, API Gateway, any custom HTTP server. **Origin groups** give origin failover.
+- **Cache behaviors** by path pattern, TTLs, cache policies; **invalidations** to purge content.
+- Securing S3 origins: **Origin Access Control (OAC)** (replaces legacy OAI) + bucket policy, so users can't bypass CloudFront.
+- Restricting content: **signed URLs** (one file) or **signed cookies** (many files), **geo restriction** (allow/deny countries).
+- Security: **AWS WAF**, **Shield Standard** included, HTTPS with **ACM cert in us-east-1**, field-level encryption.
+- Edge compute: **CloudFront Functions** (lightweight header/URL rewrites) vs **Lambda@Edge** (heavier logic, network calls).
+- Works for static **and** dynamic content (keeps connections warm to origin over the AWS backbone).
+
+### Global Accelerator
+
+- Gives **2 static anycast IPs** that route users over the **AWS global network** to the nearest healthy regional endpoint.
+- Endpoints: ALB, NLB, EC2, Elastic IPs. Fast **regional failover** (seconds, no DNS caching issues).
+- Works for **TCP/UDP**, so it fits non-HTTP workloads (gaming, IoT, VoIP). **No caching**.
+
+| Need | Choose |
+|---|---|
+| Cache static/dynamic web content near users | CloudFront |
+| Static IPs + fast multi-region failover, TCP/UDP | Global Accelerator |
+| Serve private S3 content only via the CDN | CloudFront + OAC |
+| Time-limited access to premium content | CloudFront signed URLs/cookies |
+
+---
+
+## 10. Quick recap (TL;DR)
 
 - VPC = region; subnet = one AZ; AWS reserves **5 IPs** per subnet.
 - Public subnet = **route to IGW**.
@@ -238,7 +316,11 @@ Let you reach AWS services **without going to the internet** (no IGW/NAT).
 - Other services privately → **Interface Endpoint / PrivateLink**.
 - Hybrid: fast/cheap → **Site-to-Site VPN** (VGW+CGW, 2 tunnels); stable/high-throughput → **Direct Connect** (not encrypted by default).
 - Traffic diagnostics → **VPC Flow Logs** (metadata), contents → **Traffic Mirroring**.
+- Expose one service to many VPCs, overlapping CIDRs → **PrivateLink** (NLB + endpoint service).
+- **ALB** = L7 routing, **NLB** = L4, static IPs, extreme performance, **GWLB** = inline appliances.
+- **CloudFront** = CDN + OAC/signed URLs; **Global Accelerator** = 2 static anycast IPs, TCP/UDP, fast failover.
+- Route 53: Alias at zone apex, routing policies, health checks (CloudWatch alarm for private resources).
 
-## 9. Questions
+## 11. Questions
 
 See [`questions.md`](questions.md)

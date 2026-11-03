@@ -566,3 +566,216 @@ router, `.2` DNS, `.3` future use) and the last (`.255` broadcast). `256 − 5 =
 
 - B/C — the reservation is **per subnet**, not a per-VPC or monitoring reservation.
 </details>
+
+---
+
+### Q31. A web application must route `/api/*` to one group of containers and `/images/*` to another, behind a single endpoint. Which load balancer?
+
+- A. Network Load Balancer
+- B. Application Load Balancer
+- C. Gateway Load Balancer
+- D. Classic Load Balancer
+
+<details><summary>Answer</summary>
+
+**B.** The **ALB** is layer 7 and supports **path-based** (and host/header) routing to different target groups.
+
+- A — layer 4, no path routing.
+- C — for inline virtual appliances.
+- D — legacy, no advanced routing.
+</details>
+
+---
+
+### Q32. A partner must allowlist your application's IP addresses in their firewall. The app handles millions of TCP connections with very low latency. What do you use?
+
+- A. ALB with a fixed DNS name
+- B. NLB with Elastic IPs per AZ
+- C. CloudFront
+- D. Route 53 multivalue answer
+
+<details><summary>Answer</summary>
+
+**B.** An **NLB** provides one static IP per AZ (can be Elastic IPs) and extreme TCP performance.
+
+- A — ALB has no static IPs (DNS only, IPs change).
+- C — edge IP ranges are large and change.
+- D — DNS, not static entry IPs.
+</details>
+
+---
+
+### Q33. Security requires that all traffic entering a VPC passes through a fleet of third-party firewall appliances, transparently and with automatic scaling. What do you use?
+
+- A. NAT Gateway
+- B. Gateway Load Balancer with GWLB endpoints
+- C. ALB with WAF
+- D. Network ACLs
+
+<details><summary>Answer</summary>
+
+**B.** **GWLB** distributes traffic (GENEVE) across virtual appliances and is inserted into routing via **GWLB endpoints**.
+
+- A — outbound internet only.
+- C — WAF is HTTP-layer filtering, not third-party appliances.
+- D — stateless rules, not a firewall fleet.
+</details>
+
+---
+
+### Q34. A SaaS provider wants to expose one API to hundreds of customer VPCs. Many customers use the same CIDR `10.0.0.0/16`. Traffic must not cross the internet. What do you choose?
+
+- A. VPC Peering with each customer
+- B. Transit Gateway shared with all customers
+- C. PrivateLink: NLB + VPC endpoint service; customers create interface endpoints
+- D. Public ALB with WAF
+
+<details><summary>Answer</summary>
+
+**C.** **PrivateLink** exposes a single service, works with **overlapping CIDRs**, and doesn't open full network access.
+
+- A/B — require non-overlapping CIDRs and expose whole networks.
+- D — goes over the internet.
+</details>
+
+---
+
+### Q35. A company has 50 VPCs across accounts. Prod VPCs must not talk to dev VPCs, but all must reach a shared-services VPC and on-prem over VPN. What fits?
+
+- A. Full mesh VPC peering
+- B. Transit Gateway with separate TGW route tables, shared via AWS RAM
+- C. PrivateLink for each VPC pair
+- D. One big VPC with NACLs
+
+<details><summary>Answer</summary>
+
+**B.** **TGW route tables** segment traffic (prod/dev isolation, shared services reachable), and **RAM** shares the TGW across accounts.
+
+- A — 1,225 peerings, unmanageable, non-transitive (no VPN sharing).
+- C — per-service, not full network routing.
+- D — breaks account boundaries; bad blast radius.
+</details>
+
+---
+
+### Q36. A Site-to-Site VPN tunnel limits hybrid bandwidth to about 1.25 Gbps. Direct Connect isn't an option yet. How can you get more bandwidth?
+
+- A. Increase the VGW size
+- B. Terminate multiple VPN connections on a Transit Gateway and use ECMP
+- C. Enable cross-zone load balancing
+- D. Add a NAT Gateway
+
+<details><summary>Answer</summary>
+
+**B.** **TGW supports ECMP** across multiple VPN tunnels, aggregating bandwidth. A VGW doesn't support ECMP for this.
+
+- A — VGW has no sizes.
+- C/D — unrelated.
+</details>
+
+---
+
+### Q37. Static website files are in a private S3 bucket. Users worldwide must get low latency, and nobody should access the bucket directly. What do you configure?
+
+- A. Make the bucket public and enable Transfer Acceleration
+- B. CloudFront with Origin Access Control and a bucket policy allowing only CloudFront
+- C. Global Accelerator in front of S3
+- D. S3 pre-signed URLs for every visitor
+
+<details><summary>Answer</summary>
+
+**B.** **CloudFront** caches at the edge; **OAC** + bucket policy restricts S3 access to CloudFront only.
+
+- A — public bucket violates the requirement; Transfer Acceleration is for uploads.
+- C — no caching, S3 isn't a GA endpoint.
+- D — impractical for a public website.
+</details>
+
+---
+
+### Q38. A video platform wants only paying subscribers to access many premium video files through CloudFront, without changing every URL. What do you use?
+
+- A. CloudFront signed URLs
+- B. CloudFront signed cookies
+- C. Geo restriction
+- D. S3 bucket ACLs
+
+<details><summary>Answer</summary>
+
+**B.** **Signed cookies** grant access to **multiple files** without changing URLs. Signed URLs are for individual files.
+
+- A — one URL per file.
+- C — restricts by country, not subscription.
+- D — legacy and bypassed by the CDN design.
+</details>
+
+---
+
+### Q39. A multiplayer game uses UDP, runs in two regions, and needs static IPs plus failover between regions in seconds. What do you use?
+
+- A. CloudFront
+- B. Route 53 failover routing
+- C. AWS Global Accelerator with NLB endpoints in both regions
+- D. ALB with cross-zone load balancing
+
+<details><summary>Answer</summary>
+
+**C.** **Global Accelerator** gives 2 static anycast IPs, supports **UDP**, and fails over regions quickly without DNS caching delays.
+
+- A — HTTP(S) CDN, not UDP game traffic.
+- B — DNS failover depends on TTL/client caching.
+- D — single region, layer 7.
+</details>
+
+---
+
+### Q40. You need `example.com` (the zone apex) to point to an ALB. A CNAME is rejected. What do you use?
+
+- A. An A record with the ALB's current IP
+- B. A Route 53 Alias record to the ALB
+- C. An MX record
+- D. A TXT record
+
+<details><summary>Answer</summary>
+
+**B.** **Alias records** work at the zone apex, track the ALB's changing IPs, and are free for AWS targets.
+
+- A — ALB IPs change.
+- C/D — wrong record types.
+</details>
+
+---
+
+### Q41. Users in Germany must be served from `eu-central-1` for compliance, everyone else from `us-east-1`. Which Route 53 routing policy?
+
+- A. Latency
+- B. Weighted
+- C. Geolocation
+- D. Multivalue answer
+
+<details><summary>Answer</summary>
+
+**C.** **Geolocation** routes by the user's location (country/continent) — the right choice for compliance and localization.
+
+- A — routes to lowest latency, which may not respect country boundaries.
+- B — percentage split.
+- D — returns multiple IPs.
+</details>
+
+---
+
+### Q42. Route 53 failover must detect when a database in a private subnet becomes unhealthy. Route 53 health checkers can't reach it. What do you do?
+
+- A. Make the database public
+- B. Create a CloudWatch alarm on the DB metric and a Route 53 health check based on that alarm
+- C. Use a calculated health check only
+- D. Use latency-based routing
+
+<details><summary>Answer</summary>
+
+**B.** Health checkers run on the internet. For **private** resources, use a **CloudWatch alarm–based** health check.
+
+- A — insecure.
+- C — calculated checks combine other checks; they still need a source.
+- D — no health detection by itself.
+</details>
