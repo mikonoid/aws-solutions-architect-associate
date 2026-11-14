@@ -229,6 +229,25 @@ Let you reach AWS services **without going to the internet** (no IGW/NAT).
 
 > Note: TTL affects how fast DNS changes propagate. Alias records to AWS resources ignore manual TTL (managed by AWS).
 
+### Route 53 Application Recovery Controller (ARC)
+
+Coordinates failover for applications across AZs and regions, beyond plain DNS health checks.
+
+- **Routing control** — manual on/off switches that flip Route 53 health checks, so you decide when traffic moves to the standby cell/region.
+  Runs on a highly available **cluster** (data plane in 5 regions), so you can fail over even when a region's control plane is impaired.
+- **Safety rules** — guardrails on routing controls (e.g. "at least one cell must stay on") so an operator can't turn everything off by mistake.
+- **Readiness checks** — verify the standby has matching capacity, quotas, and configuration before you need it.
+- **Zonal shift** — temporarily move traffic away from one impaired **AZ** for supported resources (ALB, NLB, EC2 Auto Scaling, EKS). Expires automatically.
+- **Zonal autoshift** — AWS shifts traffic away from an AZ for you when it detects an AZ impairment.
+- **Region switch** — orchestrated plans for multi-region failover (scale up standby, flip traffic, promote databases).
+
+| Need | Choose |
+|---|---|
+| Automatic DNS failover based on endpoint health | Route 53 failover routing + health checks |
+| Operator-controlled, highly reliable multi-region failover with guardrails | ARC routing control + safety rules |
+| Move traffic away from one bad AZ quickly | ARC zonal shift / zonal autoshift |
+| Verify the DR environment is actually ready | ARC readiness checks |
+
 ---
 
 ## 7. Flow Logs and network monitoring
@@ -284,8 +303,32 @@ Let you reach AWS services **without going to the internet** (no IGW/NAT).
 - Securing S3 origins: **Origin Access Control (OAC)** (replaces legacy OAI) + bucket policy, so users can't bypass CloudFront.
 - Restricting content: **signed URLs** (one file) or **signed cookies** (many files), **geo restriction** (allow/deny countries).
 - Security: **AWS WAF**, **Shield Standard** included, HTTPS with **ACM cert in us-east-1**, field-level encryption.
-- Edge compute: **CloudFront Functions** (lightweight header/URL rewrites) vs **Lambda@Edge** (heavier logic, network calls).
+- Edge compute: **CloudFront Functions** (lightweight header/URL rewrites) vs **Lambda@Edge** (heavier logic, network calls). See below.
 - Works for static **and** dynamic content (keeps connections warm to origin over the AWS backbone).
+
+### CloudFront Functions vs Lambda@Edge
+
+CloudFront has four trigger points: **viewer request → origin request → origin response → viewer response**.
+Viewer events run on every request; origin events run only on cache misses.
+
+| | CloudFront Functions | Lambda@Edge |
+|---|---|---|
+| Runtime | JavaScript only | Node.js, Python |
+| Triggers | **viewer request/response only** | all four (viewer + origin) |
+| Runs at | 400+ edge locations | regional edge caches |
+| Max duration | **< 1 ms** | 5 s (viewer), 30 s (origin) |
+| Memory / package | 2 MB / 10 KB | 128 MB–10 GB / 1 MB (viewer), 50 MB (origin) |
+| Network / file access | **no** | **yes** |
+| Request body access | no | yes |
+| Scale / cost | millions of req/s, ~1/6 the price | thousands of req/s, higher cost |
+| Deployed from | CloudFront | **us-east-1**, replicated to edges |
+
+- **CloudFront Functions**: header manipulation, URL rewrites/redirects, cache-key normalization, simple token (JWT) validation, A/B via cookie.
+  Can read a **CloudFront KeyValueStore** for small lookup data.
+- **Lambda@Edge**: call external services (auth, databases), generate dynamic responses, modify origin responses (e.g. image resizing), inspect the request body.
+
+> Gotcha: "Simple, high-volume URL rewrite/header change at the lowest cost and latency" → **CloudFront Functions**.
+> Gotcha: "Needs a network call or runs at origin request/response" → **Lambda@Edge**.
 
 ### Global Accelerator
 
@@ -319,6 +362,8 @@ Let you reach AWS services **without going to the internet** (no IGW/NAT).
 - Expose one service to many VPCs, overlapping CIDRs → **PrivateLink** (NLB + endpoint service).
 - **ALB** = L7 routing, **NLB** = L4, static IPs, extreme performance, **GWLB** = inline appliances.
 - **CloudFront** = CDN + OAC/signed URLs; **Global Accelerator** = 2 static anycast IPs, TCP/UDP, fast failover.
+- Edge logic: simple, viewer-only, sub-ms → **CloudFront Functions**; network calls / origin events → **Lambda@Edge**.
+- Controlled multi-region failover with guardrails → **Route 53 ARC**; bad AZ → **zonal shift**.
 - Route 53: Alias at zone apex, routing policies, health checks (CloudWatch alarm for private resources).
 
 ## 11. Questions

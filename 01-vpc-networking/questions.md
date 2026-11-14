@@ -779,3 +779,73 @@ router, `.2` DNS, `.3` future use) and the last (`.255` broadcast). `256 − 5 =
 - C — calculated checks combine other checks; they still need a source.
 - D — no health detection by itself.
 </details>
+
+---
+
+### Q43. A site behind CloudFront must normalize query strings and add security headers on every request, at millions of requests per second and the lowest cost. No network calls are needed. What do you use?
+
+- A. Lambda@Edge on origin request
+- B. CloudFront Functions on viewer request/response
+- C. Lambda behind an ALB
+- D. API Gateway
+
+<details><summary>Answer</summary>
+
+**B.** **CloudFront Functions** run at every edge location in under 1 ms, are the cheapest option, and are built for header/URL manipulation.
+
+- A — works, but slower, more expensive, and overkill without network calls.
+- C/D — not edge processing.
+</details>
+
+---
+
+### Q44. On a cache miss, CloudFront must call an external authorization service and resize images returned by the origin. Which edge option?
+
+- A. CloudFront Functions
+- B. Lambda@Edge
+- C. CloudFront geo restriction
+- D. Origin Access Control
+
+<details><summary>Answer</summary>
+
+**B.** **Lambda@Edge** supports **origin request/response** triggers, network access, and larger memory/time limits.
+
+- A — viewer events only, no network access, < 1 ms.
+- C/D — access controls, not compute.
+</details>
+
+---
+
+### Q45. A multi-region active/passive application needs failover that operators trigger deliberately, keeps working even if the primary region's control plane is impaired, and prevents turning off both regions by mistake. What do you use?
+
+- A. Route 53 failover routing with endpoint health checks
+- B. Route 53 Application Recovery Controller routing controls with safety rules
+- C. Global Accelerator traffic dials only
+- D. Weighted routing set to 50/50
+
+<details><summary>Answer</summary>
+
+**B.** **ARC routing controls** are highly reliable on/off switches on a multi-region cluster; **safety rules** block unsafe states.
+
+- A — automatic, not operator-controlled, and has no guardrails.
+- C — shifts traffic, but no safety rules or readiness checks.
+- D — active/active split, not controlled failover.
+</details>
+
+---
+
+### Q46. One AZ is degraded (high error rate) but not fully down. You want to quickly move ALB traffic away from that AZ and have it return automatically later. What do you use?
+
+- A. Delete the subnet from the ALB
+- B. Route 53 ARC zonal shift
+- C. Change the NACL to deny traffic
+- D. Disable cross-zone load balancing
+
+<details><summary>Answer</summary>
+
+**B.** **Zonal shift** moves traffic away from one AZ for supported resources (ALB, NLB, ASG, EKS) and expires automatically. **Zonal autoshift** lets AWS do it for you.
+
+- A — manual, disruptive, easy to forget to revert.
+- C — blunt, breaks other traffic.
+- D — doesn't steer traffic away from the AZ.
+</details>
