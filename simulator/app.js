@@ -2,35 +2,8 @@
 (function () {
   "use strict";
 
-  const KEY = { settings: "saa.settings", current: "saa.current", history: "saa.history", stats: "saa.stats", custom: "saa.custom" };
+  const KEY = { settings: "saa.settings", current: "saa.current", history: "saa.history", stats: "saa.stats" };
   const DATA = window.SAA_DATA || { domains: {}, topics: [], exams: [], questions: [] };
-  const BUILTIN_COUNT = DATA.questions.length;
-
-  // Question sets imported by the user live only in this browser (localStorage), never in the repo.
-  const CUSTOM_SETS = (() => {
-    try {
-      const sets = JSON.parse(localStorage.getItem(KEY.custom) || "[]");
-      return Array.isArray(sets) ? sets : [];
-    } catch (e) {
-      return [];
-    }
-  })();
-  CUSTOM_SETS.forEach((set) => {
-    set.questions.forEach((q, i) => {
-      DATA.questions.push(
-        Object.assign({}, q, {
-          id: `${set.id}-${i + 1}`,
-          src: set.id,
-          origin: `${set.name} · Q${i + 1}`,
-          topic: q.topic || set.topic || null,
-          notes: q.notes || {},
-          explanation: q.explanation || "",
-          domain: q.domain || null,
-          multi: q.answer.length > 1,
-        })
-      );
-    });
-  });
   const QMAP = new Map(DATA.questions.map((q) => [q.id, q]));
   const TOPIC_TITLE = Object.fromEntries(DATA.topics.map((t) => [t.id, t.title]));
   const DOMAIN_KEYS = Object.keys(DATA.domains);
@@ -66,7 +39,7 @@
     theme: null,
     topics: DATA.topics.map((t) => t.id),
     domains: ["any"],
-    sources: { topic: true, mock: true, custom: true },
+    sources: { topic: true, mock: true },
     filter: "all",
     count: 65,
     mode: "exam",
@@ -152,19 +125,11 @@
   const pct = (a, b) => (b ? Math.round((a / b) * 100) : 0);
   const sameSet = (a, b) => a.length === b.length && a.every((x) => b.includes(x));
   const isMock = (q) => q.src.startsWith("mock-");
-  const isCustom = (q) => q.src.startsWith("c-");
   const topicLabel = (id) => (id ? TOPIC_TITLE[id] || id : "Unassigned");
   const howMany = (q) => (q.answer.length === 2 ? "two" : q.answer.length === 3 ? "three" : String(q.answer.length));
 
-  // With withFields=true the promise resolves to { value, fields } where fields holds every [name] input.
-  function modal(html, buttons, withFields) {
-    return new Promise((done) => {
-      const resolve = (value) => {
-        if (!withFields) return done(value);
-        const fields = {};
-        back.querySelectorAll("[name]").forEach((el) => (fields[el.name] = el.type === "checkbox" ? el.checked : el.value));
-        done({ value, fields });
-      };
+  function modal(html, buttons) {
+    return new Promise((resolve) => {
       const back = document.createElement("div");
       back.className = "modal-back";
       back.innerHTML =
@@ -189,134 +154,12 @@
     });
   }
 
-  // ---------- importing your own question sets ----------
-  const splitAnswer = (s) => [...new Set(String(s).replace(/\band\b/gi, " ").toUpperCase().match(/\b[A-F]\b/g) || [])].sort();
-
-  // Accepts loose shapes ({question|q|stem, options as object or array, answer "B" | "B,D" | ["B","D"]})
-  // and returns the internal shape, or null when the question is unusable.
-  function normalizeQuestion(raw) {
-    if (!raw || typeof raw !== "object") return null;
-    const text = String(raw.q || raw.question || raw.stem || "").trim();
-    let options = {};
-    if (Array.isArray(raw.options || raw.choices)) {
-      (raw.options || raw.choices).slice(0, 6).forEach((o, i) => (options[LETTERS[i]] = String(o).trim()));
-    } else if (raw.options && typeof raw.options === "object") {
-      Object.keys(raw.options).forEach((k) => {
-        const L = k.trim().toUpperCase();
-        if (LETTERS.includes(L) && L.length === 1) options[L] = String(raw.options[k]).trim();
-      });
-    }
-    const letters = Object.keys(options).sort();
-    options = Object.fromEntries(letters.map((L) => [L, options[L]]));
-    const ans = raw.answer !== undefined ? raw.answer : raw.answers !== undefined ? raw.answers : raw.correct;
-    const answer = Array.isArray(ans) ? splitAnswer(ans.join(",")) : splitAnswer(ans || "");
-    if (!text || letters.length < 2 || !answer.length || !answer.every((a) => options[a])) return null;
-    const notes = {};
-    if (raw.notes && typeof raw.notes === "object") Object.keys(raw.notes).forEach((k) => options[k] && (notes[k] = String(raw.notes[k])));
-    return {
-      q: text,
-      options,
-      answer,
-      explanation: String(raw.explanation || raw.explain || "").trim(),
-      notes,
-      domain: DOMAIN_KEYS.includes(raw.domain) ? raw.domain : null,
-      topic: TOPIC_TITLE[raw.topic] ? raw.topic : null,
-    };
-  }
-
-  // Lenient Markdown: "### Q1. stem" or "Q1. stem" or "### 1. stem", options "- A. x" / "A) x",
-  // answer "**B.** why" or "Answer: B and D", optional <details>, <!-- domain/topic: x --> comments.
-  function parseMarkdown(text) {
-    const head = /^\s*(?:#{1,6}\s*(?:Q(?:uestion)?\s*)?|Q(?:uestion)?\s*)(\d+)\s*[.):]\s*(.*)$/i;
-    const opt = /^\s*(?:[-*+]\s*)?\(?([A-F])[.)]\s+(.*)$/;
-    const ansBold = /^\s*\*\*\s*([A-F](?:\s*(?:,|&|and|\/)?\s*[A-F])*)\s*\.?\s*\*\*\s*(.*)$/;
-    const ansWord = /^\s*(?:\*\*)?\s*(?:correct\s+)?answers?\s*(?:\*\*)?\s*[:\-–—]\s*(?:\*\*)?\s*([A-F](?:\s*(?:,|&|and|\/)?\s*[A-F])*)\b\.?(?:\*\*)?\s*(.*)$/i;
-    const blocks = [];
-    let cur = null;
-    text.replace(/\r\n?/g, "\n").split("\n").forEach((line) => {
-      const h = line.match(head);
-      if (h) {
-        cur = { stem: [h[2]], options: {}, lastOpt: null, answer: null, expl: [], domain: null, topic: null };
-        blocks.push(cur);
-        return;
-      }
-      if (!cur) return;
-      const c = line.match(/<!--\s*(domain|topic)\s*:\s*([\w-]+)\s*-->/i);
-      if (c) {
-        cur[c[1].toLowerCase()] = c[2];
-        return;
-      }
-      if (/^\s*(<\/?details>|<summary>.*<\/summary>|<details>\s*<summary>.*<\/summary>)\s*$/i.test(line)) return;
-      if (/^\s*---+\s*$/.test(line)) return;
-      if (!cur.answer) {
-        const a = line.match(ansBold) || line.match(ansWord);
-        if (a && Object.keys(cur.options).length) {
-          cur.answer = splitAnswer(a[1]);
-          if (a[2].trim()) cur.expl.push(a[2]);
-          return;
-        }
-        const o = line.match(opt);
-        if (o) {
-          cur.options[o[1].toUpperCase()] = o[2].trim();
-          cur.lastOpt = o[1].toUpperCase();
-          return;
-        }
-        if (!line.trim()) return;
-        if (cur.lastOpt) cur.options[cur.lastOpt] += " " + line.trim();
-        else cur.stem.push(line.trim());
-        return;
-      }
-      cur.expl.push(line);
-    });
-    return blocks.map((b) =>
-      normalizeQuestion({
-        q: b.stem.join(" ").trim(),
-        options: b.options,
-        answer: b.answer || [],
-        explanation: b.expl.join("\n").trim(),
-        domain: b.domain,
-        topic: b.topic,
-      })
-    );
-  }
-
-  function parseImport(text) {
-    const trimmed = text.trim();
-    if (trimmed.startsWith("[") || trimmed.startsWith("{")) {
-      const d = JSON.parse(trimmed);
-      const list = Array.isArray(d) ? d : d.questions;
-      if (!Array.isArray(list)) throw new Error("JSON must be an array of questions or { name, questions: [...] }");
-      return { name: Array.isArray(d) ? "" : d.name || "", topic: Array.isArray(d) ? null : d.topic || null, parsed: list.map(normalizeQuestion) };
-    }
-    return { name: "", topic: null, parsed: parseMarkdown(text) };
-  }
-
-  const IMPORT_TEMPLATE = {
-    name: "My question set",
-    topic: "03-storage",
-    questions: [
-      {
-        question: "Which S3 storage class is the cheapest for data that is read once a year and can wait 12 hours?",
-        options: ["S3 Standard-IA", "S3 Glacier Instant Retrieval", "S3 Glacier Deep Archive", "S3 One Zone-IA"],
-        answer: "C",
-        explanation: "Deep Archive is the lowest-cost class; standard retrieval completes within 12 hours.",
-        domain: "cost",
-      },
-      {
-        question: "Which TWO services can encrypt data at rest with AWS KMS keys? (Choose two.)",
-        options: { A: "Amazon EBS", B: "AWS WAF", C: "Amazon S3", D: "Amazon Route 53" },
-        answer: ["A", "C"],
-        explanation: "EBS volumes and S3 objects support KMS encryption; WAF and Route 53 do not store your data.",
-      },
-    ],
-  };
-
   // ---------- question pool ----------
   function poolFor(s) {
     const stats = load(KEY.stats, {});
     const anyDomain = s.domains.includes("any");
     return DATA.questions.filter((q) => {
-      if (isCustom(q) ? s.sources.custom === false : isMock(q) ? !s.sources.mock : !s.sources.topic) return false;
+      if (isMock(q) ? !s.sources.mock : !s.sources.topic) return false;
       if (!s.topics.includes(q.topic)) return false;
       if (!anyDomain && !s.domains.includes(q.domain)) return false;
       const st = stats[q.id];
@@ -433,7 +276,7 @@
         <p class="muted">65 original questions each, in the official domain mix (Secure 30% · Resilient 26% · High-Performing 24% · Cost 20%). 130 minutes, pass at about ${PASS_PCT}%.</p>
         <div class="grid">${examCards || '<div class="muted">No mock exams found.</div>'}
           <div class="exam-card"><strong>Random full exam</strong>
-            <span class="muted">65 questions drawn from all ${BUILTIN_COUNT} built-in questions, weighted by domain</span>
+            <span class="muted">65 questions drawn from all ${DATA.questions.length} questions, weighted by domain</span>
             <span class="best">${esc(bestFor("random"))}</span>
             <div class="row"><button class="primary small" id="random-exam">Start exam</button></div>
           </div>
@@ -454,8 +297,7 @@
             </select></div>
           <div class="field"><span>Question source</span>
             <label><input type="checkbox" id="src-topic"> Topic practice questions</label>
-            <label><input type="checkbox" id="src-mock"> Mock exam questions</label>
-            <label><input type="checkbox" id="src-custom"> My imported questions</label></div>
+            <label><input type="checkbox" id="src-mock"> Mock exam questions</label></div>
           <div class="field"><span>Which questions</span>
             <select id="filter">
               <option value="all">All matching</option>
@@ -477,28 +319,6 @@
           <span class="pool" id="pool"></span><span class="spacer"></span>
           <button class="primary" id="start-custom">Start</button>
         </div>
-      </section>
-
-      <section class="panel" id="mysets">
-        <div class="row"><h2>My question sets</h2><span class="spacer"></span>
-          <button class="small" id="set-template">Download JSON template</button>
-          <button class="small primary" id="set-import-btn">Import questions</button><input type="file" id="set-import" accept=".json,.md,.markdown,.txt,application/json,text/markdown,text/plain" hidden></div>
-        <p class="muted">Load your own questions from a <code>.json</code> or <code>.md</code> file. They are stored only in this browser (never uploaded) and show up in topic practice and the custom exam when tagged with a topic.
-          <a href="#" id="set-help">File format</a></p>
-        ${
-          CUSTOM_SETS.length
-            ? `<div class="grid">${CUSTOM_SETS.map(
-                (set) => `<div class="exam-card">
-                <strong>${esc(set.name)}</strong>
-                <span class="muted">${set.questions.length} questions${set.topic ? " · " + esc(topicLabel(set.topic)) : ""}</span>
-                <span class="best">${esc(bestFor(set.id))}</span>
-                <div class="row"><button class="primary small" data-set="${set.id}">Start exam</button>
-                <button class="small" data-set-practice="${set.id}">Practice</button>
-                <button class="small danger" data-set-delete="${set.id}">Delete</button></div>
-              </div>`
-              ).join("")}</div>`
-            : '<p class="muted">No imported sets yet.</p>'
-        }
       </section>
 
       <section class="panel">
@@ -577,8 +397,7 @@
     });
     $("random-exam").onclick = async () => {
       if (!(await confirmReplace())) return;
-      const builtin = DATA.questions.filter((q) => !isCustom(q));
-      const qs = pickWeighted(builtin, Math.min(65, builtin.length));
+      const qs = pickWeighted(DATA.questions, Math.min(65, DATA.questions.length));
       start(newSession(qs, { title: "Random full exam", kind: "random", examId: "random", mode: "exam", timed: true, shuffleO: settings.shuffleO }));
     };
 
@@ -624,7 +443,6 @@
     $("domain").value = settings.domains[0] || "any";
     $("src-topic").checked = settings.sources.topic;
     $("src-mock").checked = settings.sources.mock;
-    $("src-custom").checked = settings.sources.custom !== false;
     $("filter").value = settings.filter;
     $("mode").value = settings.mode;
     $("count").value = settings.count;
@@ -635,7 +453,7 @@
     const readForm = () => {
       settings.topics = [...topicsEl.querySelectorAll("input:checked")].map((i) => i.value);
       settings.domains = [$("domain").value];
-      settings.sources = { topic: $("src-topic").checked, mock: $("src-mock").checked, custom: $("src-custom").checked };
+      settings.sources = { topic: $("src-topic").checked, mock: $("src-mock").checked };
       settings.filter = $("filter").value;
       settings.mode = $("mode").value;
       settings.count = Math.max(1, parseInt($("count").value, 10) || 1);
@@ -677,99 +495,6 @@
       const names = settings.topics.length === DATA.topics.length ? "All topics" : settings.topics.map(topicLabel).join(", ");
       const title = names.length > 70 ? `${settings.topics.length} topics` : names;
       start(newSession(picked, { title, kind: "custom", mode: settings.mode, timed: settings.timed, shuffleO: settings.shuffleO }));
-    };
-
-    // my question sets
-    const download = (name, text, type) => {
-      const a = document.createElement("a");
-      a.href = URL.createObjectURL(new Blob([text], { type }));
-      a.download = name;
-      a.click();
-      URL.revokeObjectURL(a.href);
-    };
-    const saveSets = (sets) => {
-      try {
-        localStorage.setItem(KEY.custom, JSON.stringify(sets));
-        return true;
-      } catch (e) {
-        return false;
-      }
-    };
-    const info = (html) => modal(html, [{ label: "OK", value: true, cls: "primary" }]);
-    app.querySelectorAll("[data-set],[data-set-practice]").forEach((b) => {
-      b.onclick = async () => {
-        if (!(await confirmReplace())) return;
-        const id = b.dataset.set || b.dataset.setPractice;
-        const set = CUSTOM_SETS.find((x) => x.id === id);
-        const practice = !!b.dataset.setPractice;
-        const qs = shuffle(DATA.questions.filter((q) => q.src === id));
-        start(newSession(qs, { title: set.name, kind: "set", examId: id, mode: practice ? "practice" : "exam", timed: !practice, shuffleO: settings.shuffleO }));
-      };
-    });
-    app.querySelectorAll("[data-set-delete]").forEach((b) => {
-      b.onclick = async () => {
-        const set = CUSTOM_SETS.find((x) => x.id === b.dataset.setDelete);
-        if (!(await modal(`<p>Delete the set <strong>${esc(set.name)}</strong> (${set.questions.length} questions) from this browser?</p>`, [
-          { label: "Cancel", value: false },
-          { label: "Delete", value: true, cls: "primary" },
-        ])))
-          return;
-        saveSets(CUSTOM_SETS.filter((x) => x.id !== set.id));
-        const saved = load(KEY.current, null);
-        if (saved && saved.items.some((it) => it.id.startsWith(set.id + "-"))) localStorage.removeItem(KEY.current);
-        location.reload();
-      };
-    });
-    $("set-template").onclick = () => download("saa-question-set-template.json", JSON.stringify(IMPORT_TEMPLATE, null, 2), "application/json");
-    $("set-help").onclick = (e) => {
-      e.preventDefault();
-      info(`<h3>Import file format</h3>
-        <p><strong>JSON:</strong> an array of questions or <code>{ "name", "topic", "questions": [...] }</code>. Each question has
-        <code>question</code>, <code>options</code> (array or object with keys A–F), <code>answer</code> (<code>"B"</code> or <code>["B","D"]</code>),
-        and optional <code>explanation</code>, <code>topic</code> (e.g. <code>03-storage</code>), <code>domain</code> (<code>secure</code>, <code>resilient</code>, <code>performance</code>, <code>cost</code>).</p>
-        <p><strong>Markdown:</strong> same layout as the repo's <code>questions.md</code> files:</p>
-        <pre>### Q1. Question text
-- A. First option
-- B. Second option
-- C. Third option
-
-**B.** Why B is right.</pre>
-        <p class="muted">Also accepted: <code>Q1.</code> without <code>###</code>, options like <code>A)</code>, and <code>Answer: B and D</code>.</p>`);
-    };
-    $("set-import-btn").onclick = () => $("set-import").click();
-    $("set-import").onchange = async (e) => {
-      const f = e.target.files[0];
-      e.target.value = "";
-      if (!f) return;
-      let res;
-      try {
-        res = parseImport(await f.text());
-      } catch (err) {
-        return info(`<p>Could not read <strong>${esc(f.name)}</strong>: ${esc(err.message)}</p>`);
-      }
-      const good = res.parsed.filter(Boolean);
-      const bad = res.parsed.length - good.length;
-      if (!good.length)
-        return info(`<p>No usable questions found in <strong>${esc(f.name)}</strong>. Each question needs text, at least two options and a valid answer letter. See “File format”.</p>`);
-      const defName = res.name || f.name.replace(/\.[^.]+$/, "");
-      const defTopic = TOPIC_TITLE[res.topic] ? res.topic : "";
-      const r = await modal(
-        `<h3>Import questions</h3>
-        <p>Found <strong>${good.length}</strong> question${good.length > 1 ? "s" : ""}${bad ? `; <span class="fail" style="font-size:1em">${bad} skipped</span> (missing options or answer)` : ""}.</p>
-        <div class="field"><span>Set name</span><input name="name" value="${esc(defName)}"></div>
-        <div class="field"><span>Topic for untagged questions</span>
-          <select name="topic"><option value="">None (only via this set)</option>
-          ${DATA.topics.map((t) => `<option value="${t.id}" ${t.id === defTopic ? "selected" : ""}>${esc(t.id.slice(0, 2))} · ${esc(t.title)}</option>`).join("")}</select></div>`,
-        [
-          { label: "Cancel", value: false },
-          { label: "Import", value: true, cls: "primary" },
-        ],
-        true
-      );
-      if (!r.value) return;
-      const set = { id: "c-" + Date.now().toString(36), name: r.fields.name.trim() || defName, topic: r.fields.topic || null, created: Date.now(), questions: good };
-      if (!saveSets(CUSTOM_SETS.concat([set]))) return info("<p>Browser storage is full or disabled, so the set could not be saved.</p>");
-      location.reload();
     };
 
     // progress import/export/reset

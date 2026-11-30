@@ -165,7 +165,3 @@ th { color: var(--muted); font-weight: 600; font-size: 0.85em; }
 .modal { background: var(--panel); border-radius: 12px; padding: 20px; max-width: 460px; width: 92%; }
 .modal .row { justify-content: flex-end; margin-top: 14px; }
 .paused-cover { text-align: center; padding: 60px 20px; }
-.modal .field { margin-top: 10px; }
-.modal input, .modal select { width: 100%; box-sizing: border-box; }
-.modal pre { overflow-x: auto; font-size: 0.85em; }
-.modal h3 { margin-top: 0; }

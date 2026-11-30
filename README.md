@@ -16,27 +16,7 @@ A static, no-backend exam simulator built from the Markdown question banks in th
 - **Practice by topic** — pick one topic (e.g. Storage) and a number of questions.
 - **Full mock exams** — 5 timed, 65-question exams in the official domain mix, plus a random full exam.
 - **Custom exam** — combine topics, filter by exam domain, or retry only questions you missed.
-- **My question sets** — import your own questions from a `.json` or `.md` file. They stay in your
-  browser (localStorage) and are never uploaded.
 - Practice mode (check each answer) or exam mode (timer, score at the end), flags, resume, per-topic progress.
-
-Run locally:
-
-```bash
-python3 simulator/build_questions.py   # regenerates simulator/questions.js from */questions.md and mock-exams/
-cd simulator && python3 -m http.server 8000   # open http://localhost:8000
-```
-
-`build_questions.py --check` validates every question without writing the file. The GitHub Pages
-workflow ([`.github/workflows/pages.yml`](.github/workflows/pages.yml)) rebuilds and deploys on every push to `main`.
-
-## How to use the notes
-
-1. Each topic is a numbered folder (`01-...`, `02-...`).
-2. Each folder contains:
-   - `README.md` — topic notes (theory + exam facts).
-   - `questions.md` — practice questions with answers and explanations.
-3. Create a new topic from the [`templates/topic-template.md`](templates/topic-template.md) template.
 
 ## Topics
 
