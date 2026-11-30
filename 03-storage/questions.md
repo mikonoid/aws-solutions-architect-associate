@@ -307,3 +307,184 @@ policy that allows traffic only from a VPC. The bucket can still have a guardrai
 - C — ACLs are legacy and a poor fit for prefix-and-VPC rules. Prefer Bucket owner enforced.
 - D — pre-signed URLs expire and are not an access-control design.
 </details>
+
+---
+
+### Q17. A regulated company must store trade records in S3 so that no one, including the root user, can delete or overwrite them for 7 years. What should the solutions architect configure?
+
+- A. S3 Versioning with MFA Delete enabled on the bucket
+- B. S3 Object Lock in compliance mode with a 7-year retention period
+- C. S3 Object Lock in governance mode with a 7-year retention period
+- D. An S3 Lifecycle rule that moves objects to S3 Glacier Deep Archive
+
+<details><summary>Answer</summary>
+
+**B.** **Object Lock compliance mode** is true WORM storage: until the retention period expires, no user, including root, can delete the object version or shorten the retention.
+
+- A — MFA Delete protects against accidental deletes, but the root user with MFA can still delete.
+- C — governance mode can be bypassed by users with `s3:BypassGovernanceRetention`.
+- D — a storage class change does not prevent deletion.
+</details>
+
+---
+
+### Q18. Users on several continents upload large video files to a single S3 bucket in `us-east-1`. Uploads from distant countries are slow. What improves upload speed with the LEAST change to the application?
+
+- A. Enable S3 Transfer Acceleration and use the accelerate endpoint
+- B. Configure S3 Cross-Region Replication to buckets near the users
+- C. Move the bucket to the S3 Express One Zone storage class
+- D. Put the bucket behind an Application Load Balancer
+
+<details><summary>Answer</summary>
+
+**A.** **Transfer Acceleration** routes uploads through the nearest CloudFront edge location and then over the AWS backbone to the bucket. The app only switches to the accelerate endpoint.
+
+- B — replication copies objects after they are written; it does not speed up the original upload.
+- C — Express One Zone is for low-latency access from compute in the same AZ, not for global uploads.
+- D — an ALB cannot front S3 directly.
+</details>
+
+---
+
+### Q19. A company wants to set up S3 Cross-Region Replication (CRR) from a bucket in one account to a bucket in another region. Which **two** are required? (Choose two.)
+
+- A. S3 Versioning enabled on both the source and destination buckets
+- B. The same storage class on the source and destination buckets
+- C. Both buckets owned by the same AWS account
+- D. An IAM role that Amazon S3 can assume to replicate objects
+- E. SSE-KMS encryption enabled on both buckets
+
+<details><summary>Answer</summary>
+
+**A and D.** Replication requires **versioning on both buckets** and an **IAM role** that grants S3 permission to read from the source and replicate to the destination.
+
+- B — replication can even change the storage class at the destination.
+- C — cross-account replication is supported.
+- E — encryption is optional; SSE-KMS objects need extra configuration but are not required.
+</details>
+
+---
+
+### Q20. A team restores large EBS volumes from snapshots during disaster recovery. Volumes restored from snapshots show high latency on first access until the blocks are loaded. The volumes must deliver full performance immediately. What should they use?
+
+- A. Switch the restored volumes to io2 Block Express
+- B. Copy the snapshots to the DR region ahead of time
+- C. Enable EBS Fast Snapshot Restore on the snapshots in the target AZs
+- D. Use Amazon Data Lifecycle Manager to create snapshots more often
+
+<details><summary>Answer</summary>
+
+**C.** **Fast Snapshot Restore (FSR)** creates volumes that are fully initialized at creation, so there is no first-touch penalty.
+
+- A — a faster volume type still lazy-loads blocks from S3.
+- B — copying helps location, not initialization.
+- D — snapshot frequency affects RPO, not restore performance.
+</details>
+
+---
+
+### Q21. An engineer accidentally deleted several EBS snapshots that were needed for an audit. The company wants to be able to recover deleted snapshots for 14 days in the future. What is the simplest solution?
+
+- A. Enable S3 Versioning on the bucket that stores EBS snapshots
+- B. Create a Recycle Bin retention rule for EBS snapshots with a 14-day retention period
+- C. Record snapshot deletions with AWS Config and recreate them from the configuration history
+- D. Enable Fast Snapshot Restore on all snapshots
+
+<details><summary>Answer</summary>
+
+**B.** **Recycle Bin** keeps deleted EBS snapshots (and EBS-backed AMIs) for the retention period you set, and they can be restored from there.
+
+- A — EBS snapshots are stored in S3 managed by AWS; you cannot access or version that bucket.
+- C — Config records configuration changes; it cannot restore data.
+- D — FSR is about restore performance.
+</details>
+
+---
+
+### Q22. An Amazon EFS file system stores project files. Most files are not opened again 30 days after creation, but they must remain available through the same mount point. How can the company reduce storage cost with the LEAST effort?
+
+- A. Switch the file system to the Max I/O performance mode
+- B. Change the throughput mode to Provisioned
+- C. Copy old files to an st1 EBS volume each month with a cron job
+- D. Enable EFS lifecycle management to move files to the Infrequent Access storage class
+
+<details><summary>Answer</summary>
+
+**D.** **EFS lifecycle management** transparently moves files that were not accessed for a set period to **EFS Infrequent Access** (and optionally Archive). Paths and the mount point stay the same.
+
+- A — performance mode does not change cost per GB.
+- B — Provisioned throughput can raise cost.
+- C — custom scripts add effort, and EBS is not shared by many instances.
+</details>
+
+---
+
+### Q23. A company runs NetApp ONTAP storage on premises and serves the same volumes over both NFS and SMB. It wants to move to a managed AWS service and keep using SnapMirror for replication. What should it choose?
+
+- A. Amazon FSx for NetApp ONTAP
+- B. Amazon FSx for Windows File Server
+- C. Amazon EFS with the One Zone storage class
+- D. Amazon FSx for Lustre linked to an S3 bucket
+
+<details><summary>Answer</summary>
+
+**A.** **FSx for NetApp ONTAP** provides multi-protocol access (NFS, SMB, iSCSI) and native ONTAP features such as SnapMirror, snapshots, and FlexClone.
+
+- B — SMB only; no ONTAP features.
+- C — EFS supports NFS only.
+- D — Lustre is for HPC, not general multi-protocol file shares.
+</details>
+
+---
+
+### Q24. On-premises applications write files to NFS shares. The company wants those files stored durably as S3 objects, with recently used data cached locally for low-latency access. What should be deployed?
+
+- A. Storage Gateway Volume Gateway in stored mode
+- B. Storage Gateway Tape Gateway
+- C. Amazon S3 File Gateway
+- D. Amazon FSx File Gateway
+
+<details><summary>Answer</summary>
+
+**C.** **S3 File Gateway** exposes NFS or SMB shares on premises, stores each file as an **S3 object**, and keeps a local cache of recently used data.
+
+- A — Volume Gateway presents iSCSI block volumes, not file shares backed by S3 objects.
+- B — Tape Gateway is a virtual tape library for backup software.
+- D — FSx File Gateway caches FSx for Windows File Server shares, not S3.
+</details>
+
+---
+
+### Q25. An application writes millions of small log objects per hour to one S3 bucket, all under the single prefix `logs/`. During peaks it receives HTTP 503 Slow Down errors. What should the solutions architect recommend?
+
+- A. Enable S3 Transfer Acceleration on the bucket
+- B. Move the bucket to another region
+- C. Enable S3 Versioning so writes are stored as new versions
+- D. Spread objects across multiple prefixes, for example by date and hash
+
+<details><summary>Answer</summary>
+
+**D.** S3 request rate limits apply **per prefix**, so spreading keys across many prefixes multiplies the total request rate the bucket can handle.
+
+- A — speeds up long-distance transfers; it does not raise the request rate.
+- B — the limit is per prefix in any region.
+- C — versioning adds versions but does not change request limits.
+</details>
+
+---
+
+### Q26. A security team must guarantee that no S3 bucket in a production account can ever be made public, even if a developer later attaches a bucket policy that grants public read. What should they do?
+
+- A. Enable Amazon Macie to discover sensitive data in every bucket
+- B. Enable default SSE-KMS encryption on every bucket
+- C. Turn on S3 Block Public Access at the account level
+- D. Run IAM Access Analyzer weekly and remove public policies it reports
+
+<details><summary>Answer</summary>
+
+**C.** **Account-level S3 Block Public Access** overrides bucket policies and ACLs that would grant public access, for all current and future buckets in the account. An SCP can additionally stop anyone from turning it off.
+
+- A — Macie finds sensitive data; it does not block access.
+- B — encryption does not stop public reads by authorized principals.
+- D — detection after the fact, not prevention.
+</details>

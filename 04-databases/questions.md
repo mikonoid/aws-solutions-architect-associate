@@ -320,3 +320,184 @@
 - C — records changes, doesn't delete.
 - D — backup feature.
 </details>
+
+---
+
+### Q19. An RDS for PostgreSQL instance has run out of storage twice during unexpected data growth, causing outages. The team wants storage to grow automatically without downtime. What should they enable?
+
+- A. Multi-AZ deployment
+- B. RDS storage autoscaling with a maximum storage threshold
+- C. A read replica with larger storage
+- D. Provisioned IOPS on the existing volume
+
+<details><summary>Answer</summary>
+
+**B.** **RDS storage autoscaling** increases allocated storage automatically when free space runs low, up to the maximum threshold you set, without downtime.
+
+- A — Multi-AZ adds a standby with the same storage size.
+- C — replica storage does not help the primary.
+- D — changes performance, not capacity.
+</details>
+
+---
+
+### Q20. An Aurora MySQL cluster has five Aurora Replicas. The business intelligence team runs heavy queries that should only hit two larger replicas, while application reads use the remaining three. What should the solutions architect configure?
+
+- A. Point BI tools to the cluster writer endpoint
+- B. Point BI tools to the reader endpoint and lower the priority of three replicas
+- C. Create a separate Aurora cluster restored from a snapshot every night
+- D. Create Aurora custom endpoints for each group of replicas
+
+<details><summary>Answer</summary>
+
+**D.** **Custom endpoints** load-balance connections across a chosen subset of DB instances, so BI and application traffic can use different replicas.
+
+- A — sends heavy reads to the writer.
+- B — the reader endpoint balances across all replicas; failover priority does not route traffic.
+- C — adds cost and stale data.
+</details>
+
+---
+
+### Q21. Developers need a full copy of a 5 TB production Aurora PostgreSQL database for testing, several times a week. The copy must be created quickly and cost as little as possible. What should they use?
+
+- A. Aurora database cloning
+- B. Restore the latest automated snapshot to a new cluster
+- C. Add an Aurora Replica and point developers to it
+- D. Use AWS DMS to copy the database to a new cluster
+
+<details><summary>Answer</summary>
+
+**A.** **Aurora cloning** uses copy-on-write: the clone is created quickly and shares storage pages with the source, so you pay only for pages that change.
+
+- B — a full restore of 5 TB is slower and duplicates all storage.
+- C — a replica is read-only and part of production.
+- D — more setup and full data copy.
+</details>
+
+---
+
+### Q22. Every time an item in a DynamoDB `Orders` table is inserted or updated, a confirmation email must be sent and an analytics record written. What is the most serverless, event-driven design?
+
+- A. Run a cron job on EC2 that scans the table every minute
+- B. Have the application write to an SQS queue after every DynamoDB write
+- C. Enable DynamoDB Streams and configure a Lambda function as a trigger
+- D. Export the table to S3 every hour and process the export
+
+<details><summary>Answer</summary>
+
+**C.** **DynamoDB Streams** captures item-level changes in order, and **Lambda** can poll the stream and process each change.
+
+- A — scans are expensive and not event-driven.
+- B — dual writes can get out of sync if one write fails.
+- D — hourly batches are not near-real-time.
+</details>
+
+---
+
+### Q23. A DynamoDB table serves a steady, predictable workload that changes slowly over the day. It currently uses on-demand capacity. How can the company reduce cost while keeping performance?
+
+- A. Keep on-demand mode and add DAX
+- B. Switch to provisioned capacity with auto scaling, and consider reserved capacity
+- C. Switch to the DynamoDB Standard-Infrequent Access table class
+- D. Enable global tables in a second region
+
+<details><summary>Answer</summary>
+
+**B.** For predictable traffic, **provisioned capacity with auto scaling** is usually cheaper than on-demand, and **reserved capacity** lowers the price further.
+
+- A — DAX adds cost and does not change the capacity mode price.
+- C — Standard-IA lowers storage cost for rarely accessed tables, but raises request cost.
+- D — adds a second copy and more cost.
+</details>
+
+---
+
+### Q24. A company runs RDS for MySQL in `eu-west-1`. For disaster recovery it needs a copy in `eu-central-1` that is continuously updated and can be promoted to a standalone writable database within minutes. What should it configure?
+
+- A. A cross-region read replica in `eu-central-1`
+- B. A Multi-AZ DB cluster deployment in `eu-west-1`
+- C. A daily manual snapshot copied to `eu-central-1`
+- D. An ElastiCache global datastore in front of the database
+
+<details><summary>Answer</summary>
+
+**A.** A **cross-region read replica** receives asynchronous replication and can be **promoted** to a standalone instance during a regional failure.
+
+- B — Multi-AZ protects against AZ failure within one region only.
+- C — up to a day of data loss and a longer restore.
+- D — a cache is not a copy of the database.
+</details>
+
+---
+
+### Q25. An Amazon Redshift cluster handles normal workloads well, but at month-end hundreds of analysts run queries at the same time and queries wait in queues. The company does not want to resize the cluster permanently. What should it enable?
+
+- A. Redshift Spectrum
+- B. A larger node type for the leader node only
+- C. Cross-region snapshots
+- D. Concurrency scaling
+
+<details><summary>Answer</summary>
+
+**D.** **Concurrency scaling** adds transient cluster capacity automatically when queries queue up, and removes it when demand drops.
+
+- A — Spectrum queries data in S3; it does not address concurrency.
+- B — you cannot resize only the leader node.
+- C — backup feature.
+</details>
+
+---
+
+### Q26. An application connects to an Amazon RDS for MySQL database using a password stored in a configuration file. Security wants to remove long-lived passwords from the application. Which **two** options achieve this? (Choose two.)
+
+- A. Store the credentials in AWS Secrets Manager with automatic rotation and retrieve them at runtime
+- B. Move the password into the EC2 user data script
+- C. Use IAM database authentication with short-lived authentication tokens
+- D. Store the password in an encrypted S3 object that the application downloads
+- E. Store the password as a plain String parameter in Systems Manager Parameter Store
+
+<details><summary>Answer</summary>
+
+**A and C.** **Secrets Manager** rotates the password and the app fetches it at runtime; **IAM database authentication** uses 15-minute tokens generated from the instance role, so there is no stored password.
+
+- B — user data is readable from the instance and still static.
+- D — still a long-lived password, just stored elsewhere.
+- E — plain String parameters are not encrypted and not rotated.
+</details>
+
+---
+
+### Q27. A developer ran a script that corrupted items in a production DynamoDB table about 3 hours ago. The team wants the ability to restore the table to any second in the recent past. Which feature provides this?
+
+- A. DynamoDB Streams
+- B. On-demand backups taken once a day
+- C. Point-in-time recovery (PITR)
+- D. Global tables
+
+<details><summary>Answer</summary>
+
+**C.** **PITR** provides continuous backups and lets you restore a table to any second within the recovery window (up to 35 days) into a new table.
+
+- A — streams keep changes for 24 hours and are not a restore feature.
+- B — restores only to the backup time.
+- D — replicates the corruption to other regions.
+</details>
+
+---
+
+### Q28. A product catalog is cached in ElastiCache in front of RDS. After product updates, users sometimes see old prices until the cache entry expires. The business requires the cache to reflect updates immediately. Which caching strategy should be used?
+
+- A. Write-through: update the cache whenever the database is updated
+- B. Lazy loading with a longer TTL
+- C. Lazy loading with no TTL
+- D. Move the cache to DAX
+
+<details><summary>Answer</summary>
+
+**A.** With **write-through**, the application writes to the database and the cache together, so cached data is never stale after updates.
+
+- B — longer TTLs make stale data last longer.
+- C — entries would never refresh.
+- D — DAX works only with DynamoDB, not RDS.
+</details>

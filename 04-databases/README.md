@@ -59,7 +59,7 @@ AWS-built MySQL- and PostgreSQL-compatible engine.
   - **Reader endpoint** — load-balances across replicas.
   - **Custom endpoints** — a subset of replicas (e.g., analytics).
 - **Aurora Global Database** — one primary region + up to 10 read-only secondary regions, replication typically **< 1 second**. Promote a secondary for DR (RPO ~1 s, RTO ~1 min).
-- **Aurora Serverless v2** — capacity scales in fine increments (ACUs) for variable/unpredictable workloads; can mix with provisioned instances.
+- **Aurora Serverless v2** — capacity scales in fine increments (ACUs) for variable/unpredictable workloads; can scale down to 0 ACUs (auto-pause) when idle; can mix with provisioned instances.
 - **Backtrack** (Aurora MySQL) — rewind the DB in place without restoring a snapshot.
 - **Cloning** — fast copy-on-write clone for test environments.
 - Aurora I/O-Optimized for I/O-heavy workloads (predictable pricing).
@@ -149,8 +149,8 @@ Serverless **key-value / document** NoSQL. Single-digit-millisecond latency at a
 
 - Managed OpenSearch (Elasticsearch fork) + Dashboards.
 - **Full-text search**, log analytics, observability, vector search.
-- Common pipelines: CloudWatch Logs / Kinesis Firehose → OpenSearch; DynamoDB → OpenSearch for search on items.
-- Serverless option available. Multi-AZ domains with dedicated master nodes for HA.
+- Common pipelines: CloudWatch Logs / Amazon Data Firehose → OpenSearch; DynamoDB → OpenSearch for search on items.
+- Serverless option available. Multi-AZ domains with dedicated cluster manager (master) nodes for HA.
 
 ---
 
@@ -161,7 +161,7 @@ Serverless **key-value / document** NoSQL. Single-digit-millisecond latency at a
 | **DocumentDB** | Document, **MongoDB-compatible** | Migrate MongoDB workloads; JSON documents. Storage like Aurora (6 copies, 3 AZs) |
 | **Keyspaces** | Wide-column, **Apache Cassandra-compatible** (CQL) | Migrate Cassandra; serverless |
 | **Neptune** | **Graph** (Gremlin, openCypher, SPARQL) | Social networks, recommendations, fraud detection, knowledge graphs |
-| **Timestream** | **Time series** | IoT telemetry, DevOps metrics, built-in time-series functions and tiered storage |
+| **Timestream** | **Time series** | IoT telemetry, DevOps metrics, built-in time-series functions and tiered storage. New customers use **Timestream for InfluxDB** (LiveAnalytics is closed to new customers) |
 | **QLDB** | Immutable, cryptographically verifiable **ledger** | **Retired (July 2025)**. Exams may still mention it for "verifiable history of changes"; AWS suggests Aurora PostgreSQL with audit tooling instead |
 
 ---

@@ -101,7 +101,7 @@ Managed third-party / specialized file systems. Pick by **protocol and workload*
 | **FSx for NetApp ONTAP** | NFS, SMB, and iSCSI | Migrate on-prem NetApp. Snapshots, clones, SnapMirror, multi-protocol |
 | **FSx for OpenZFS** | NFS | Linux workloads that need ZFS snapshots, clones, and compression |
 
-- Windows FSx and ONTAP can be **Single-AZ or Multi-AZ**.
+- Windows FSx, ONTAP, and OpenZFS can be **Single-AZ or Multi-AZ**.
 - Lustre is the answer when the stem says **high throughput parallel processing of data already in S3**.
 - EFS is still the default simple shared Linux NFS answer. FSx is for a specific OS, protocol, or migration.
 
@@ -148,7 +148,7 @@ You no longer need to design around eventual consistency.
 - **Bucket policy** — resource policy on the bucket. This is how you grant cross-account, public website, or VPC-endpoint-only access.
 - **ACLs** — legacy per-object grants. Best practice is **Bucket owner enforced** (ACLs disabled). New buckets default this way.
 - **Block Public Access** — account and bucket guardrail. It overrides a bucket policy that would make objects public. Turn it off only when you truly need public reads (static website).
-- Effective permission is the **intersection** of IAM and the bucket policy, unless an explicit deny exists (deny always wins).
+- Same account: access is allowed if **either** the IAM policy **or** the bucket policy allows it. Cross-account: **both** the caller's IAM policy **and** the bucket policy must allow it. An explicit deny anywhere always wins.
 
 ### Static website hosting
 
@@ -168,7 +168,7 @@ You no longer need to design around eventual consistency.
 
 - Named entry points on a bucket, each with its own policy. Useful when many teams/apps share one bucket.
 - An access point can be restricted to a **VPC** (traffic stays on PrivateLink / the VPC endpoint).
-- **Multi-Region Access Points** give one global hostname and route to the nearest bucket replica (needs Cross-Region Replication).
+- **Multi-Region Access Points** give one global hostname and route to the nearest bucket replica (usually paired with Cross-Region Replication to keep the buckets in sync).
 
 ### Other exam features
 
@@ -178,7 +178,7 @@ You no longer need to design around eventual consistency.
 - **Transfer Acceleration** uploads via CloudFront edge locations. Useful for distant clients and large objects.
 - **Object Lock** (WORM): Governance mode (privileged users can bypass) or Compliance mode (nobody can delete until retention ends). Plus **legal hold**.
 - **Requester Pays** makes the requester pay transfer costs.
-- Encryption: **SSE-S3** (default, AES-256), **SSE-KMS** (CloudTrail audit, CMK, bucket key to cut KMS cost), **SSE-C** (you send the key with each request), or client-side.
+- Encryption: **SSE-S3** (default, AES-256), **SSE-KMS** (CloudTrail audit, customer managed key, bucket key to cut KMS cost), **DSSE-KMS** (dual-layer, for strict compliance), **SSE-C** (you send the key with each request), or client-side.
 - Private access from a VPC without NAT: **Gateway Endpoint** (free) plus an endpoint policy. See the VPC topic.
 
 ---

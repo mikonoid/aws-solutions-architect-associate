@@ -151,7 +151,7 @@ Regardless of your NACL rules, AWS never filters these (they always pass):
   - **Not encrypted by default** → run a VPN over DX if you need encryption.
   - **Private VIF** → reach a VPC; **public VIF** → reach public AWS services (e.g. S3). Uses BGP.
   - **Direct Connect Gateway** → connect one DX to VPCs in multiple regions.
-  - Speeds: Dedicated **1/10/100 Gbps**; Hosted **50 Mbps–10 Gbps**.
+  - Speeds: Dedicated **1/10/100/400 Gbps**; Hosted **50 Mbps–10 Gbps**.
   - **DX + VPN** as backup — the typical pattern for reliable hybrid connectivity.
   - Fast HA backup for DX while waiting for a second line → **Site-to-Site VPN**.
 
@@ -253,7 +253,7 @@ Coordinates failover for applications across AZs and regions, beyond plain DNS h
 ## 7. Flow Logs and network monitoring
 
 - **VPC Flow Logs** — logs traffic **metadata** (accept/reject), NOT the payload.
-  - Level: VPC / subnet / ENI. Destinations: **CloudWatch Logs**, **S3**, Firehose.
+  - Level: VPC / subnet / ENI. Destinations: **CloudWatch Logs**, **S3**, Amazon Data Firehose.
   - Use: diagnosing "why traffic isn't flowing", auditing, security.
   - Immutable: you **can't edit a flow log after creation** — delete and recreate.
   - Does **not** capture: Amazon DNS traffic, DHCP, or traffic to instance metadata (`169.254.169.254`).

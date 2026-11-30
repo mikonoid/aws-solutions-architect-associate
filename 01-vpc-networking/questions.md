@@ -351,7 +351,7 @@ VPC needs its own NAT Gateway for internet access.
 
 - A. A Security Group has allow rules and deny rules
 - B. By default, incoming traffic is allowed regardless of any rules
-- C. By default, outgoing traffic is allowed regardless of any rules
+- C. By default, a newly created security group allows all outbound traffic
 - D. A Security Group is the first layer of security
 
 <details><summary>Answer</summary>
@@ -438,7 +438,7 @@ is AWS-managed (no appliances), and is inherently **non-transitive** — exactly
 
 ---
 
-### Q24. Two EC2 instances in the **same subnet** each reference the **other's security group ID**. You move Instance B to a different AZ by snapshotting and launching a new instance (new IP), reusing the same security groups. Communication now fails. According to this exam's keyed answer, what's the problem?
+### Q24. Two EC2 instances in the **same subnet** each reference the **other's security group ID**. You move Instance B to a different AZ by snapshotting and launching a new instance (new IP), reusing the same security groups. Instance B now lives in a different subnet, and communication fails. What is the most likely problem?
 
 - A. VPC routes are misconfigured between AZs
 - B. A NACL is misconfigured
@@ -447,13 +447,14 @@ is AWS-managed (no appliances), and is inherently **non-transitive** — exactly
 
 <details><summary>Answer</summary>
 
-**D** (keyed answer). The quiz expects that because the instance/IPs changed, the SGs must
-be updated to reflect the new sources/destinations.
+**B.** Moving to another AZ means Instance B is now in a **different subnet**, so traffic
+crosses subnet boundaries and the **NACLs** of both subnets now apply. A NACL on the new
+subnet that doesn't allow the traffic (NACLs are stateless, so ephemeral ports must be
+allowed on the return path too) breaks communication.
 
-> Nuance: In real AWS, **security group references are by SG ID**, not IP, so they keep
-> working across AZ moves and IP changes — so technically this shouldn't break. Treat D as
-> this particular quiz's intended answer, but remember the real behavior: SG-by-ID survives
-> IP/AZ changes.
+- A — the VPC `local` route covers every subnet in every AZ; it cannot be removed.
+- C/D — security group rules that reference **another SG ID** keep working after IP or AZ
+  changes, so no SG update is needed.
 </details>
 
 ---
@@ -526,7 +527,7 @@ you can see what SGs/NACLs allowed or denied.
 <details><summary>Answer</summary>
 
 **D.** A **VPC itself is free**. You pay for resources/traffic inside it (NAT Gateways,
-Elastic IPs in some cases, data transfer, interface endpoints, etc.), but not for the VPC,
+public IPv4 addresses including Elastic IPs (billed hourly since February 2024), data transfer, interface endpoints, etc.), but not for the VPC,
 subnets, route tables, IGW, SGs, or NACLs.
 </details>
 
@@ -848,4 +849,185 @@ router, `.2` DNS, `.3` future use) and the last (`.255` broadcast). `256 − 5 =
 - A — manual, disruptive, easy to forget to revert.
 - C — blunt, breaks other traffic.
 - D — doesn't steer traffic away from the AZ.
+</details>
+
+---
+
+### Q47. A company has a Route 53 private hosted zone associated with its VPC. Servers in the on-premises data center, connected over Direct Connect, must resolve records in that private zone using their existing DNS servers. What should a solutions architect configure?
+
+- A. A Route 53 Resolver outbound endpoint with a forwarding rule to the on-premises DNS servers
+- B. A public hosted zone with the same domain name and identical records
+- C. A Route 53 Resolver inbound endpoint, with on-premises DNS servers forwarding the domain to its IP addresses
+- D. An EC2 instance running a DNS proxy in a public subnet, behind an Elastic IP
+
+<details><summary>Answer</summary>
+
+**C.** A **Route 53 Resolver inbound endpoint** places ENIs in the VPC that accept DNS queries from on-premises. Conditional forwarders on the on-premises DNS servers send queries for the private domain to those IPs.
+
+- A — outbound endpoints are for the opposite direction (VPC resolving on-premises names).
+- B — exposes internal records publicly and duplicates management.
+- D — self-managed, not highly available, and exposed to the internet unnecessarily.
+</details>
+
+---
+
+### Q48. Before a go-live, a network team must confirm that an EC2 instance in one subnet can reach an RDS instance on port 5432 through the configured route tables, security groups, and network ACLs. They want an answer that identifies the blocking component, without sending any test traffic. What should they use?
+
+- A. VPC Reachability Analyzer
+- B. VPC Flow Logs with an Athena query
+- C. VPC Traffic Mirroring to a packet capture appliance
+- D. Amazon CloudWatch Synthetics canaries
+
+<details><summary>Answer</summary>
+
+**A.** **Reachability Analyzer** performs static configuration analysis between a source and destination, reports whether the path is reachable, and names the blocking component (for example an SG rule or NACL entry). No packets are sent.
+
+- B — Flow Logs only record traffic that actually flows; they need real traffic.
+- C — mirrors real packets; requires traffic and an analysis appliance.
+- D — sends synthetic requests and doesn't explain which component blocks the path.
+</details>
+
+---
+
+### Q49. A company uses a single AWS Direct Connect connection for its hybrid workloads. Leadership wants connectivity to continue if the Direct Connect link fails, but at the lowest additional cost, and accepts reduced performance during failover. What should a solutions architect recommend?
+
+- A. Order a second Direct Connect connection at the same Direct Connect location
+- B. Add VPC peering between the VPC and the on-premises network
+- C. Replace Direct Connect with Global Accelerator endpoints
+- D. Configure an AWS Site-to-Site VPN as a backup path over the internet
+
+<details><summary>Answer</summary>
+
+**D.** A **Site-to-Site VPN** used as a backup to Direct Connect is the low-cost resiliency option. With BGP, the Direct Connect path is preferred and traffic fails over to the VPN when the link goes down.
+
+- A — more resilient for performance, but much more expensive (and same location is a single point of failure).
+- B — VPC peering only connects VPCs, not on-premises networks.
+- C — Global Accelerator fronts application endpoints and is not a private hybrid network link.
+</details>
+
+---
+
+### Q50. Dozens of security groups across several VPCs in one account must allow SSH only from the company's office CIDR ranges. The list of office ranges changes several times a year, and updating every security group is error-prone. What is the most operationally efficient solution?
+
+- A. Add a network ACL to every subnet with the office ranges and remove the SSH rules from security groups
+- B. Create a customer-managed prefix list with the office CIDRs and reference it in the security group rules
+- C. Use a Lambda function that rewrites every security group whenever an engineer edits a spreadsheet
+- D. Allow SSH from `0.0.0.0/0` and rely on key-pair authentication
+
+<details><summary>Answer</summary>
+
+**B.** A **customer-managed prefix list** groups CIDR blocks into one object that security groups and route tables can reference. Updating the list updates every rule that uses it. The list can also be shared with other accounts through AWS RAM.
+
+- A — NACLs are stateless, still need per-subnet updates, and don't replace SG rules.
+- C — custom automation that's fragile compared to a native feature.
+- D — violates least privilege and exposes SSH to the internet.
+</details>
+
+---
+
+### Q51. Instances in private subnets reach the internet through NAT gateways. Security now requires that outbound HTTPS be allowed only to an approved list of domain names, with stateful inspection and a managed, highly available service. What should a solutions architect implement?
+
+- A. Deploy AWS Network Firewall with a stateful domain-list rule group and route the outbound traffic through the firewall endpoints
+- B. Add outbound rules to the instances' security groups that reference the approved domain names
+- C. Add network ACL deny rules for all IP addresses that don't belong to the approved domains
+- D. Enable VPC Flow Logs and terminate instances that connect to unapproved domains
+
+<details><summary>Answer</summary>
+
+**A.** **AWS Network Firewall** is a managed, stateful firewall. Its domain-list rule groups can filter HTTPS by SNI/hostname. Routing tables send the egress traffic through the firewall endpoints in dedicated firewall subnets.
+
+- B — security groups accept only CIDRs, prefix lists, or SG references, not domain names.
+- C — NACLs are stateless, IP-based, and impractical for changing domain IPs.
+- D — detective only, after the connection has already happened.
+</details>
+
+---
+
+### Q52. A company runs HTTP microservices owned by different teams in many VPCs and accounts, and several VPCs have overlapping CIDRs. Teams want service-to-service connectivity with IAM-based authorization and request-level routing, without managing peering, Transit Gateway routes, or load balancers between them. What should they use?
+
+- A. VPC peering in a full mesh between all VPCs
+- B. Transit Gateway with a separate route table per team
+- C. Amazon VPC Lattice with a service network shared across accounts
+- D. Internet-facing ALBs protected by AWS WAF
+
+<details><summary>Answer</summary>
+
+**C.** **Amazon VPC Lattice** connects services across VPCs and accounts through a service network. It works with overlapping CIDRs, supports IAM auth policies, and does path/header-based routing without peering or TGW routing.
+
+- A — peering doesn't support overlapping CIDRs and a full mesh is hard to manage.
+- B — overlapping CIDRs still break routing, and it provides no IAM request authorization.
+- D — sends internal traffic over the internet and adds load balancers to manage.
+</details>
+
+---
+
+### Q53. Applications on EC2 instances in private subnets with no NAT gateway must call Amazon SQS. The SDK uses the default regional SQS endpoint name, and the security team has already allowed HTTPS from the VPC CIDR. Which **two** steps are required so the calls succeed privately? (Choose two.)
+
+- A. Create a gateway VPC endpoint for SQS and add it to the private route tables
+- B. Create an interface VPC endpoint for SQS in the private subnets with a security group that allows HTTPS
+- C. Add a route to the internet gateway in the private subnets' route table
+- D. Create a VPC peering connection to the SQS service VPC
+- E. Enable private DNS on the endpoint, with DNS resolution and DNS hostnames enabled on the VPC
+
+<details><summary>Answer</summary>
+
+**B and E.** SQS is reached privately through an **interface endpoint (PrivateLink)**. **Private DNS** makes the default SQS hostname resolve to the endpoint's private IPs, so the SDK needs no code changes. This requires the VPC DNS attributes to be enabled.
+
+- A — gateway endpoints exist only for S3 and DynamoDB.
+- C — would make the subnets public and send traffic over the internet.
+- D — you can't peer with an AWS service's VPC.
+</details>
+
+---
+
+### Q54. A central networking team wants to own and manage a single VPC (subnets, route tables, gateways), while several application accounts in the same AWS Organization launch their EC2 instances and RDS databases directly into its subnets. Application teams must not be able to change the network configuration. What should they use?
+
+- A. VPC peering from each application account's VPC to the central VPC
+- B. A Transit Gateway attachment from each application account
+- C. Cross-account IAM roles that let application teams manage the central VPC
+- D. VPC sharing using AWS Resource Access Manager (RAM)
+
+<details><summary>Answer</summary>
+
+**D.** **VPC sharing** through **AWS RAM** lets the owner account share subnets with other accounts in the organization. Participants launch resources into the shared subnets but can't modify the VPC, subnets, or route tables they don't own.
+
+- A — each account would still need its own VPC; resources don't live in the central VPC.
+- B — connects separate VPCs, it doesn't let accounts deploy into one VPC.
+- C — gives application teams the ability to change the network, which is what must be avoided.
+</details>
+
+---
+
+### Q55. A security team runs an intrusion detection system on EC2 and must analyze the full packet contents (payloads) of traffic to and from a set of production instances, without installing agents on them. What should a solutions architect configure?
+
+- A. VPC Flow Logs delivered to Amazon S3
+- B. VPC Traffic Mirroring with the IDS instances, behind an NLB, as the mirror target
+- C. AWS CloudTrail data events for EC2
+- D. Route 53 Resolver query logging
+
+<details><summary>Answer</summary>
+
+**B.** **VPC Traffic Mirroring** copies packets from source ENIs, payloads included, to a target such as an ENI or a **Network Load Balancer** in front of IDS appliances. No agents are needed on the sources.
+
+- A — Flow Logs capture only metadata (IPs, ports, action), not payloads.
+- C — CloudTrail records API calls, not network packets.
+- D — logs DNS queries only.
+</details>
+
+---
+
+### Q56. A company has one AWS Direct Connect connection at a single location. It must reach VPCs in `us-east-1`, `eu-west-1`, and `ap-southeast-2` over that connection using one private virtual interface, without ordering more connections. What should a solutions architect use?
+
+- A. A Direct Connect gateway associated with the virtual private gateways (or a Transit Gateway) of the VPCs
+- B. Inter-region VPC peering from the VPC where the Direct Connect connection terminates
+- C. A public virtual interface to reach the VPCs' private IP addresses
+- D. Site-to-Site VPN connections from each VPC to the Direct Connect location
+
+<details><summary>Answer</summary>
+
+**A.** A **Direct Connect gateway** is a global resource. One private VIF to it can reach VPCs in multiple regions (and accounts) through their virtual private gateways, or through a Transit Gateway via a transit VIF.
+
+- B — peering is non-transitive, so on-premises traffic can't pass through one VPC to another.
+- C — a public VIF reaches public AWS endpoints, not private VPC addresses.
+- D — adds VPN tunnels over the internet and doesn't use the Direct Connect link.
 </details>
